@@ -51,7 +51,8 @@ def _load_triton_protobuf():
     except Exception as exc:
         raise ImportError(
             "Triton model-repository generation requires the optional Triton extra. "
-            "Install with `pip install 'qaic_models[triton]'` or `pip install 'tritonclient[all]'`."
+            "Install with `pip install 'tritonclient[all]'`, or from a source checkout "
+            "of this repository with `pip install -e '.[triton]'`."
         ) from exc
     return model_config_pb2, text_format
 
