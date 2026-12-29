@@ -6,6 +6,7 @@ import os
 import argparse
 import subprocess
 import json
+import sys
 import pandas as pd
 import re
 import time
@@ -76,6 +77,10 @@ class QBenchDeviceList():
 
         if not qaic_util:
             print('Could not retrieve device information')
+            return None
+
+        if not device_info['info']:
+            print('No matching devices found')
             return None
 
         self.num_cores = device_info['info'][0]['nsp_total']
@@ -482,6 +487,13 @@ def qbench_benchmark(devices, config, run_vllm=False, compile_only=False):
     with open(config, 'r') as fp:
         bench_configs = json.load(fp)
 
+    # Check before compiling, which can take hours
+    if not compile_only:
+        available = len(qaic_devices.device_info['device_list']) if qaic_devices.device_info else 0
+        needed = max(config['devices'] for model in bench_configs['models'] for config in model['configs'])
+        if needed > available:
+            sys.exit('Error: the config needs {} devices, only {} available'.format(needed, available))
+
     qeff_bench = QBenchQEff(qaic_devices)
 
     if run_vllm:
@@ -491,6 +503,8 @@ def qbench_benchmark(devices, config, run_vllm=False, compile_only=False):
         print('Generating QPCs only, skipping benchmarks')
 
     BaseManager.register('QBenchModelPreparer', QBenchModelPreparer)
+
+    results = []
 
     for model in bench_configs['models']:
         with BaseManager() as manager:
@@ -549,8 +563,6 @@ def qbench_benchmark(devices, config, run_vllm=False, compile_only=False):
                     print('Updated qpc {} {}'.format(model['name'], config))
 
 
-        df = pd.DataFrame() # Empty dataframe
-
         if not compile_only:
             all_results = {
                 'Model': [],
@@ -605,9 +617,9 @@ def qbench_benchmark(devices, config, run_vllm=False, compile_only=False):
                     for name, measurement in stats.items():
                         all_results[name].append(measurement)
 
-            df = pd.DataFrame.from_dict(all_results)
+            results.append(pd.DataFrame.from_dict(all_results))
 
-    return df
+    return pd.concat(results, ignore_index=True) if results else pd.DataFrame()
 
 def main():
     parser = argparse.ArgumentParser()
@@ -630,6 +642,11 @@ def main():
     if not results.empty:
         print(results)
         results.to_csv('results_{}.csv'.format(int(time.time())), index=False)
+
+        # A benchmark that failed, or whose output could not be parsed, leaves 0 in its metrics
+        failed = int((results.filter(regex=r'\(') == 0).any(axis=1).sum())
+        if failed:
+            sys.exit('Error: {} of {} benchmarks failed, see 0 in the results'.format(failed, len(results)))
 
 if __name__=="__main__":
     main()
