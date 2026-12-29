@@ -113,16 +113,20 @@ def disp(allBdfs):
 def changeAcs():
   global content
   global enableAcs
+  failed = False
   for bdf in content:
     stsCmd = ["sudo", "setpci", "-s", bdf, "ecap_acs+6.w=" + str(enableAcs)]
     # stsCmd = ["sudo", "setpci", "-s", bdf, "ecap_acs+6.w"]
-    try:
-      subprocess.check_output(stsCmd, stderr = subprocess.DEVNULL)
-    except subprocess.CalledProcessError as errMsg:
-      if not str(errMsg).find("there are no capabilities with that id"):
-        print("Error: unexpected error in checking extended capability register.")
-        exit()
-    print(bdf)
+    result = subprocess.run(stsCmd, stdout = subprocess.DEVNULL, stderr = subprocess.PIPE, text = True)
+    if result.returncode == 0:
+      print(bdf)
+    elif "there are no capabilities with that id" in result.stderr:
+      print(bdf + " (no ACS, skipped)")
+    else:
+      print("Error: ACS not changed on " + bdf + ": " + result.stderr.strip(), file = sys.stderr)
+      failed = True
+  if failed:
+    sys.exit(1)
 
   if not enableAcs:
     # Also call switchtec to directly configure the AI 100 Ultra onboard PCIe switches.
@@ -141,7 +145,7 @@ def changeAcs():
         except subprocess.CalledProcessError as errMsg:
           print("Error: unexpected error changing ACS on onboard PCIe switches.")
           print(str(errMsg))
-          exit()
+          sys.exit(1)
 
 def getBdfFromDev(device):
   bdfStr = device.get("PCI_SLOT_NAME")
@@ -176,8 +180,7 @@ def findTree(bdf):
       foundDev = elem
       break
   if foundDev == {}:
-    print("Error: Could not find device: " + bdf)
-    return
+    sys.exit("Error: Could not find device: " + bdf)
   if firstOneSkipped:
     if len(foundDev["children"]):
       content.append(bdf)
