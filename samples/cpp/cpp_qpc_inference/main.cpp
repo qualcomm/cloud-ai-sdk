@@ -245,9 +245,7 @@ void populateInputIdBuffer(QBuffer &inputIdBuffer,
   std::copy_n(reinterpret_cast<const uint8_t *>(tokenVector.data()),
               tokenVector.size() * sizeof(int64_t), inputIdBuffer.buf);
   std::fill(inputIdBuffer.buf + tokenVector.size() * sizeof(int64_t),
-            inputIdBuffer.buf + inputIdBuffer.size -
-                tokenVector.size() * sizeof(int64_t),
-            0);
+            inputIdBuffer.buf + inputIdBuffer.size, 0);
 }
 
 void populateAttentionMaskBuffer(QBuffer &attentionMaskBuffer,
